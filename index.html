@@ -375,19 +375,19 @@
         </section>
 
         <!-- NAVIGATION PAR ONGLETS -->
-        <nav class="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm" role="tablist" aria-label="Vues de la classe">
+        <nav class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm" role="tablist" aria-label="Vues de la classe">
           <button
             id="tab-btn-students"
             type="button"
             role="tab"
             aria-selected="true"
             aria-controls="tab-panel-students"
-            class="nav-tab flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
+            class="nav-tab inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
           >
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span>Suivi Rapide des Élèves</span>
+            <span>Suivi Rapide</span>
             <span id="tab-students-count" class="rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-bold text-slate-700">0</span>
           </button>
 
@@ -397,13 +397,28 @@
             role="tab"
             aria-selected="false"
             aria-controls="tab-panel-logbook"
-            class="nav-tab flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
+            class="nav-tab inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
           >
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
             </svg>
-            <span>Cahier de Bord &amp; Séances</span>
+            <span>Cahier de Bord</span>
             <span id="tab-sessions-count" class="rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-bold text-slate-700">0</span>
+          </button>
+
+          <button
+            id="tab-btn-term"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="tab-panel-term"
+            class="nav-tab inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-3 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+            </svg>
+            <span>Bilan Trimestriel &amp; Bulletins</span>
+            <span id="tab-term-badge" class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-700">T1</span>
           </button>
         </nav>
 
@@ -438,17 +453,43 @@
               </div>
             </div>
 
-            <!-- Action globale : Réinitialiser les pastilles -->
-            <button
-              id="reset-session-criteria-btn"
-              type="button"
-              class="touch-target inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 hover:bg-amber-100 active:scale-[0.98] transition shrink-0"
-            >
-              <svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-              </svg>
-              <span>Réinitialiser les pastilles de la séance</span>
-            </button>
+            <!-- Actions de fin de séance : Trimestre + Archiver + Réinitialiser -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <label for="active-term-select" class="sr-only">Trimestre actif</label>
+              <select
+                id="active-term-select"
+                aria-label="Sélectionner le trimestre actif"
+                class="touch-target rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs sm:text-sm font-bold text-indigo-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+              >
+                <option value="T1">Trimestre 1</option>
+                <option value="T2">Trimestre 2</option>
+                <option value="T3">Trimestre 3</option>
+              </select>
+
+              <button
+                id="archive-session-term-btn"
+                type="button"
+                class="touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] transition"
+                title="Enregistre les pastilles de cette séance dans le bilan du trimestre puis les remet à zéro pour le cours suivant"
+              >
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+                </svg>
+                <span id="archive-session-term-label">Archiver la séance (T1)</span>
+              </button>
+
+              <button
+                id="reset-session-criteria-btn"
+                type="button"
+                class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 active:scale-[0.98] transition"
+                title="Remet les pastilles à zéro sans les ajouter au bilan trimestriel"
+              >
+                <svg class="w-4 h-4 text-amber-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                </svg>
+                <span>Réinitialiser</span>
+              </button>
+            </div>
           </div>
 
           <!-- Grille responsive des cartes élèves : 1 col mobile, 2 cols iPad portrait (md), 3 cols PC/iPad paysage (lg) -->
@@ -588,6 +629,96 @@
 
             <div id="sessions-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
               <p id="sessions-empty-message" class="text-sm text-slate-500">Aucune séance enregistrée pour cette classe.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             ONGLET 3 : BILAN TRIMESTRIEL & EXPORT BULLETINS
+             =================================================================== -->
+        <section id="tab-panel-term" role="tabpanel" aria-labelledby="tab-btn-term" class="hidden space-y-4">
+          <!-- En-tête & Actions d'export Bulletins -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <h2 class="text-base sm:text-lg font-bold text-slate-900">Bilan trimestriel &amp; Export Bulletins</h2>
+                  <select
+                    id="term-panel-select"
+                    aria-label="Choisir le trimestre du bilan"
+                    class="touch-target rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs sm:text-sm font-bold text-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                  >
+                    <option value="T1">Trimestre 1</option>
+                    <option value="T2">Trimestre 2</option>
+                    <option value="T3">Trimestre 3</option>
+                  </select>
+                </div>
+                <p id="term-summary-stats" class="text-xs text-slate-500">
+                  Synthèse cumulée des séances archivées, traduite automatiquement pour « Appréciations Collège • Pronote ».
+                </p>
+              </div>
+
+              <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 cursor-pointer self-start lg:self-auto">
+                <input id="term-include-current-checkbox" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                <span>Inclure aussi la séance en cours (non archivée)</span>
+              </label>
+            </div>
+
+            <!-- Boutons d'export & Nouveau trimestre -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  id="export-bulletins-class-json-btn"
+                  type="button"
+                  class="touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition"
+                >
+                  <span>Exporter Bulletins — cette classe (JSON)</span>
+                </button>
+                <button
+                  id="export-bulletins-all-json-btn"
+                  type="button"
+                  class="touch-target inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs sm:text-sm font-bold text-indigo-800 hover:bg-indigo-100 active:scale-[0.98] transition"
+                >
+                  <span>Toutes les classes (JSON)</span>
+                </button>
+                <button
+                  id="export-bulletins-class-csv-btn"
+                  type="button"
+                  class="touch-target inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition"
+                >
+                  <span>Exporter CSV (Excel)</span>
+                </button>
+              </div>
+
+              <button
+                id="reset-term-stats-btn"
+                type="button"
+                class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition"
+              >
+                Réinitialiser ce trimestre
+              </button>
+            </div>
+          </div>
+
+          <!-- Tableau récapitulatif du trimestre -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th class="px-4 py-3">Élève</th>
+                    <th class="px-3 py-3 text-center">Séances</th>
+                    <th class="px-3 py-3">Bavardages <span class="font-normal normal-case text-slate-400">(Bulletins)</span></th>
+                    <th class="px-3 py-3">Implication <span class="font-normal normal-case text-slate-400">(Bulletins)</span></th>
+                    <th class="px-3 py-3">Participation</th>
+                    <th class="px-4 py-3">Observations</th>
+                  </tr>
+                </thead>
+                <tbody id="term-summary-tbody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+            <div id="term-empty-state" class="hidden p-8 text-center text-sm text-slate-500">
+              Aucun élève dans cette classe.
             </div>
           </div>
         </section>

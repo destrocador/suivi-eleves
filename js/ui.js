@@ -14,7 +14,8 @@
     getLoggedSessionsDesc,
     getTodayISO,
     getTimestampForFilename,
-    validateAndNormalizeData
+    validateAndNormalizeData,
+    computeStudentTermSummary
   } = window.SuiviApp.storeModule;
 
   const { parsePronoteCsvBuffer } = window.SuiviApp.pronoteCsv;
@@ -111,6 +112,7 @@ class DashboardUI {
     this._bindTabsAndBannerEvents();
     this._bindStudentsEvents();
     this._bindLogbookEvents();
+    this._bindTermEvents();
     this._bindModalEvents();
     this._initDefaultDates();
   }
@@ -124,14 +126,19 @@ class DashboardUI {
       'export-json-btn', 'import-json-btn', 'import-json-input', 'signout-btn',
       'empty-classes-state', 'empty-create-class-btn', 'empty-import-pronote-btn', 'workspace-content',
       'banner-date', 'banner-chapter', 'banner-stop-text', 'banner-homework-wrap', 'banner-homework-text', 'quick-add-stop-btn',
-      'tab-btn-students', 'tab-btn-logbook', 'tab-panel-students', 'tab-panel-logbook',
-      'tab-students-count', 'tab-sessions-count',
-      'student-search-input', 'students-eval-summary', 'reset-session-criteria-btn',
+      'tab-btn-students', 'tab-btn-logbook', 'tab-btn-term',
+      'tab-panel-students', 'tab-panel-logbook', 'tab-panel-term',
+      'tab-students-count', 'tab-sessions-count', 'tab-term-badge',
+      'student-search-input', 'students-eval-summary', 'active-term-select',
+      'archive-session-term-btn', 'archive-session-term-label', 'reset-session-criteria-btn',
       'students-grid', 'students-empty-state', 'students-empty-message', 'empty-add-students-btn',
       'session-form-title', 'session-cancel-edit-btn', 'session-form', 'session-edit-id',
       'session-date', 'session-chapter', 'chapters-datalist', 'chapters-quick-picks-wrap', 'chapters-quick-picks', 'manage-sequences-shortcut-btn',
       'session-stop', 'session-homework', 'session-submit-btn',
       'session-search-input', 'sessions-list', 'sessions-empty-state', 'sessions-empty-message',
+      'term-panel-select', 'term-summary-stats', 'term-include-current-checkbox',
+      'export-bulletins-class-json-btn', 'export-bulletins-all-json-btn', 'export-bulletins-class-csv-btn',
+      'reset-term-stats-btn', 'term-summary-tbody', 'term-empty-state',
       'classes-modal', 'modal-tab-classes', 'modal-tab-students', 'modal-tab-sequences',
       'modal-panel-classes', 'modal-panel-students', 'modal-panel-sequences',
       'create-class-form', 'new-class-name', 'sort-classes-college-btn', 'sort-classes-alpha-btn', 'modal-classes-list',
@@ -240,11 +247,14 @@ class DashboardUI {
     this._el['workspace-content'].classList.toggle('hidden', !hasClasses);
 
     if (hasClasses) {
+      const activeTerm = store.getActiveTerm();
+      this._renderTermControls(activeTerm);
       this._renderBanner(activeClass);
       this._renderTabCounters(activeClass);
       this._renderStudentsGrid(activeClass);
       this._renderChaptersDatalist();
       this._renderSessionsList(activeClass);
+      this._renderTermSummary(activeClass, activeTerm);
     }
 
     // Met à jour la modale de gestion des classes/élèves si elle est actuellement ouverte
@@ -501,6 +511,9 @@ class DashboardUI {
       }
     }
     this._updateStudentsEvalSummary(activeClass);
+    if (this.activeTab === 'term' && this._el['term-include-current-checkbox']?.checked) {
+      this._renderTermSummary(activeClass, store.getActiveTerm());
+    }
   }
 
   _updateStudentsEvalSummary(activeClass) {
@@ -615,6 +628,124 @@ class DashboardUI {
         `;
       })
       .join('');
+  }
+
+  _renderTermControls(activeTerm) {
+    if (this._el['active-term-select']) this._el['active-term-select'].value = activeTerm;
+    if (this._el['term-panel-select']) this._el['term-panel-select'].value = activeTerm;
+    if (this._el['tab-term-badge']) this._el['tab-term-badge'].textContent = activeTerm;
+    if (this._el['archive-session-term-label']) {
+      this._el['archive-session-term-label'].textContent = `Archiver la séance (${activeTerm})`;
+    }
+  }
+
+  _buildTermLevelBadge(metric, isAlertWarning = false) {
+    if (!metric || metric.total === 0) {
+      return '<span class="text-xs text-slate-400 italic">Non évalué</span>';
+    }
+    const palette = {
+      1: 'bg-red-50 text-red-700 border-red-200',
+      2: 'bg-amber-50 text-amber-800 border-amber-200',
+      3: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    };
+    const prefix = metric.level === 1 && isAlertWarning ? '⚠️ ' : '';
+    const detail = `${metric.c3}×🟢 ${metric.c2}×🟡 ${metric.c1}×🔴`;
+    return `
+      <div class="flex flex-col items-start gap-0.5">
+        <span class="inline-flex items-center rounded-lg border px-2 py-0.5 text-xs font-bold ${palette[metric.level] || ''}">
+          ${prefix}${escapeHtml(metric.label)}
+        </span>
+        <span class="text-[11px] text-slate-400 font-medium" title="Répartition des séances archivées">${detail}</span>
+      </div>
+    `;
+  }
+
+  _renderTermSummary(activeClass, activeTerm) {
+    const tbody = this._el['term-summary-tbody'];
+    const emptyEl = this._el['term-empty-state'];
+    const statsEl = this._el['term-summary-stats'];
+    const includeCurrent = Boolean(this._el['term-include-current-checkbox']?.checked);
+
+    if (!activeClass || !activeClass.students.length) {
+      tbody.innerHTML = '';
+      emptyEl.classList.remove('hidden');
+      statsEl.textContent = 'Aucun élève dans cette classe.';
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+    let evaluatedCount = 0;
+    let maxSessions = 0;
+    let alertBavardages = 0;
+    let alertImplication = 0;
+
+    const rowsHtml = activeClass.students.map((stu) => {
+      const summary = computeStudentTermSummary(stu, activeTerm, includeCurrent);
+      if (summary.sessionsCount > 0) evaluatedCount += 1;
+      if (summary.sessionsCount > maxSessions) maxSessions = summary.sessionsCount;
+      if (summary.bavardages.level === 1) alertBavardages += 1;
+      if (summary.implication.level === 1) alertImplication += 1;
+
+      const sexeBadge = stu.sexe === 'F'
+        ? '<span class="ml-1.5 inline-flex items-center rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">F</span>'
+        : stu.sexe === 'M'
+          ? '<span class="ml-1.5 inline-flex items-center rounded bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">G</span>'
+          : '';
+
+      const noteHtml = stu.note
+        ? `<button type="button" data-action="open-note" data-student-id="${escapeHtml(stu.id)}" class="text-left text-xs text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1 hover:bg-indigo-100 transition max-w-xs break-words">${escapeHtml(stu.note)}</button>`
+        : `<button type="button" data-action="open-note" data-student-id="${escapeHtml(stu.id)}" class="text-xs text-slate-400 hover:text-indigo-600 underline">+ Ajouter</button>`;
+
+      return `
+        <tr class="hover:bg-slate-50/70 transition">
+          <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(stu.name)}${sexeBadge}</td>
+          <td class="px-3 py-3 text-center">
+            <span class="inline-flex items-center justify-center min-w-[28px] rounded-full ${summary.sessionsCount > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-400'} px-2 py-0.5 text-xs font-bold">${summary.sessionsCount}</span>
+          </td>
+          <td class="px-3 py-3">${this._buildTermLevelBadge(summary.bavardages, true)}</td>
+          <td class="px-3 py-3">${this._buildTermLevelBadge(summary.implication, true)}</td>
+          <td class="px-3 py-3">${this._buildTermLevelBadge(summary.participation, false)}</td>
+          <td class="px-4 py-3">${noteHtml}</td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.innerHTML = rowsHtml;
+
+    const termLabel = activeTerm === 'T1' ? 'Trimestre 1' : activeTerm === 'T2' ? 'Trimestre 2' : 'Trimestre 3';
+    statsEl.textContent = `${activeClass.name} • ${termLabel} : ${evaluatedCount}/${activeClass.students.length} élève(s) avec suivi` +
+      (maxSessions > 0 ? ` (jusqu'à ${maxSessions} séance${maxSessions > 1 ? 's' : ''})` : ' — cliquez sur « Archiver la séance » dans Suivi Rapide pour cumuler') +
+      (alertBavardages > 0 || alertImplication > 0 ? ` • Alertes : ${alertBavardages} bavardages, ${alertImplication} implication` : '');
+  }
+
+  async _saveExportFile({ content, filename, mimeType, description, extension, pickerId = 'suivi-classes-exports' }) {
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const handle = await window.showSaveFilePicker({
+          id: pickerId,
+          suggestedName: filename,
+          types: [{ description, accept: { [mimeType.split(';')[0]]: [extension] } }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(content);
+        await writable.close();
+        this.showToast(`Fichier enregistré : ${handle.name || filename}`);
+        return;
+      } catch (pickerErr) {
+        if (pickerErr?.name === 'AbortError') return;
+      }
+    }
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    this.showToast(`Fichier téléchargé : ${filename}`);
   }
 
   // =========================================================================
@@ -995,11 +1126,21 @@ class DashboardUI {
   switchTab(tab) {
     this.activeTab = tab;
     const isStudents = tab === 'students';
+    const isLogbook = tab === 'logbook';
+    const isTerm = tab === 'term';
 
     this._el['tab-btn-students'].setAttribute('aria-selected', String(isStudents));
-    this._el['tab-btn-logbook'].setAttribute('aria-selected', String(!isStudents));
+    this._el['tab-btn-logbook'].setAttribute('aria-selected', String(isLogbook));
+    this._el['tab-btn-term'].setAttribute('aria-selected', String(isTerm));
+
     this._el['tab-panel-students'].classList.toggle('hidden', !isStudents);
-    this._el['tab-panel-logbook'].classList.toggle('hidden', isStudents);
+    this._el['tab-panel-logbook'].classList.toggle('hidden', !isLogbook);
+    this._el['tab-panel-term'].classList.toggle('hidden', !isTerm);
+
+    if (isTerm) {
+      const active = store.getActiveClass();
+      if (active) this._renderTermSummary(active, store.getActiveTerm());
+    }
   }
 
   _resetSessionForm() {
@@ -1173,6 +1314,7 @@ class DashboardUI {
   _bindTabsAndBannerEvents() {
     this._el['tab-btn-students'].addEventListener('click', () => this.switchTab('students'));
     this._el['tab-btn-logbook'].addEventListener('click', () => this.switchTab('logbook'));
+    this._el['tab-btn-term'].addEventListener('click', () => this.switchTab('term'));
 
     // Bouton rapide "+ Noter l'arrêt du jour" sur le bandeau permanent
     this._el['quick-add-stop-btn'].addEventListener('click', () => {
@@ -1215,7 +1357,44 @@ class DashboardUI {
       }
     });
 
-    // Réinitialiser les pastilles de la séance
+    // Sélecteur de trimestre dans Suivi Rapide
+    this._el['active-term-select'].addEventListener('change', (e) => {
+      store.setActiveTerm(e.target.value);
+    });
+
+    // Archiver la séance dans le cumul du trimestre puis réinitialiser les pastilles du jour
+    this._el['archive-session-term-btn'].addEventListener('click', async () => {
+      const active = store.getActiveClass();
+      if (!active || !active.students.length) {
+        this.showToast('Aucun élève dans cette classe.', 'info');
+        return;
+      }
+
+      const evaluatedCount = active.students.filter(
+        (s) => s.participation > 0 || s.implication > 0 || s.comportement > 0
+      ).length;
+
+      if (evaluatedCount === 0) {
+        this.showToast('Aucune pastille renseignée sur cette séance à archiver.', 'info');
+        return;
+      }
+
+      const term = store.getActiveTerm();
+      const termLabel = term === 'T1' ? 'Trimestre 1' : term === 'T2' ? 'Trimestre 2' : 'Trimestre 3';
+
+      const ok = await this.confirmDialog({
+        title: `Archiver cette séance dans le ${termLabel} ?`,
+        message: `Les pastilles de ${evaluatedCount} élève(s) de ${active.name} seront cumulées dans le bilan du ${termLabel}, puis remises à zéro pour préparer le prochain cours. Les notes individuelles et le cahier de bord sont conservés.`,
+        confirmLabel: `Archiver dans ${term}`,
+        variant: 'primary'
+      });
+
+      if (!ok) return;
+      const result = store.archiveActiveSessionToTerm(term);
+      this.showToast(`Séance archivée dans ${result.term} (${result.archivedStudentsCount} élève(s)) et pastilles remises à zéro.`);
+    });
+
+    // Réinitialiser les pastilles de la séance (sans archiver)
     this._el['reset-session-criteria-btn'].addEventListener('click', async () => {
       const active = store.getActiveClass();
       if (!active || !active.students.length) {
@@ -1224,15 +1403,115 @@ class DashboardUI {
       }
 
       const ok = await this.confirmDialog({
-        title: 'Réinitialiser les pastilles de la séance ?',
-        message: `Les 3 critères (Participation, Implication, Bavardages) de tous les élèves de ${active.name} repasseront à l'état neutre. Les notes individuelles et le cahier de bord seront conservés.`,
-        confirmLabel: 'Réinitialiser les pastilles',
+        title: 'Réinitialiser sans archiver ?',
+        message: `Les 3 critères (Participation, Implication, Bavardages) de tous les élèves de ${active.name} repasseront à zéro SANS être ajoutés au bilan trimestriel. Les notes individuelles et le cahier de bord seront conservés.`,
+        confirmLabel: 'Réinitialiser sans archiver',
         variant: 'warning'
       });
 
       if (!ok) return;
       store.resetActiveClassCriteria();
       this.showToast(`Pastilles réinitialisées pour ${active.name}.`);
+    });
+  }
+
+  _bindTermEvents() {
+    this._el['term-panel-select'].addEventListener('change', (e) => {
+      store.setActiveTerm(e.target.value);
+    });
+
+    this._el['term-include-current-checkbox'].addEventListener('change', () => {
+      const active = store.getActiveClass();
+      if (active) this._renderTermSummary(active, store.getActiveTerm());
+    });
+
+    // Clic sur une observation dans le tableau Bilan pour éditer la note directement
+    this._el['term-summary-tbody'].addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="open-note"]');
+      if (!btn) return;
+      this.openNoteModal(btn.dataset.studentId);
+    });
+
+    // Export Bulletins JSON (classe active)
+    this._el['export-bulletins-class-json-btn'].addEventListener('click', async () => {
+      const active = store.getActiveClass();
+      if (!active) return;
+      try {
+        const term = store.getActiveTerm();
+        const includeCurrentSession = this._el['term-include-current-checkbox'].checked;
+        const safeClass = active.name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+        const content = store.exportBulletinsJSON({ term, scope: 'active', includeCurrentSession });
+        await this._saveExportFile({
+          content,
+          filename: `suivi-bulletins_${term}_${safeClass}_${getTimestampForFilename()}.json`,
+          mimeType: 'application/json;charset=utf-8',
+          description: 'Export Bulletins JSON (Appréciations Collège • Pronote)',
+          extension: '.json',
+          pickerId: 'suivi-classes-bulletins'
+        });
+      } catch (err) {
+        this.showToast(err.message || 'Erreur lors de l\'export Bulletins.', 'error');
+      }
+    });
+
+    // Export Bulletins JSON (toutes les classes)
+    this._el['export-bulletins-all-json-btn'].addEventListener('click', async () => {
+      try {
+        const term = store.getActiveTerm();
+        const includeCurrentSession = this._el['term-include-current-checkbox'].checked;
+        const content = store.exportBulletinsJSON({ term, scope: 'all', includeCurrentSession });
+        await this._saveExportFile({
+          content,
+          filename: `suivi-bulletins_${term}_TOUTES-CLASSES_${getTimestampForFilename()}.json`,
+          mimeType: 'application/json;charset=utf-8',
+          description: 'Export Bulletins JSON (Toutes les classes)',
+          extension: '.json',
+          pickerId: 'suivi-classes-bulletins'
+        });
+      } catch (err) {
+        this.showToast(err.message || 'Erreur lors de l\'export Bulletins.', 'error');
+      }
+    });
+
+    // Export Bilan CSV Excel (classe active)
+    this._el['export-bulletins-class-csv-btn'].addEventListener('click', async () => {
+      const active = store.getActiveClass();
+      if (!active) return;
+      try {
+        const term = store.getActiveTerm();
+        const includeCurrentSession = this._el['term-include-current-checkbox'].checked;
+        const safeClass = active.name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+        const content = store.exportBulletinsCSV({ term, scope: 'active', includeCurrentSession });
+        await this._saveExportFile({
+          content,
+          filename: `bilan-trimestriel_${term}_${safeClass}_${getTimestampForFilename()}.csv`,
+          mimeType: 'text/csv;charset=utf-8',
+          description: 'Tableau CSV Bilan Trimestriel (Excel)',
+          extension: '.csv',
+          pickerId: 'suivi-classes-bulletins'
+        });
+      } catch (err) {
+        this.showToast(err.message || 'Erreur lors de l\'export CSV.', 'error');
+      }
+    });
+
+    // Réinitialiser les statistiques du trimestre pour la classe active
+    this._el['reset-term-stats-btn'].addEventListener('click', async () => {
+      const active = store.getActiveClass();
+      if (!active) return;
+      const term = store.getActiveTerm();
+      const termLabel = term === 'T1' ? 'Trimestre 1' : term === 'T2' ? 'Trimestre 2' : 'Trimestre 3';
+
+      const ok = await this.confirmDialog({
+        title: `Réinitialiser le ${termLabel} de ${active.name} ?`,
+        message: `Tous les cumuls de séances archivées du ${termLabel} pour ${active.name} seront remis à zéro. Les autres trimestres, les élèves et le cahier de bord ne seront pas touchés.`,
+        confirmLabel: `Réinitialiser ${term}`,
+        variant: 'danger'
+      });
+
+      if (!ok) return;
+      store.resetTermStats(term, { allClasses: false });
+      this.showToast(`Cumuls du ${termLabel} réinitialisés pour ${active.name}.`);
     });
   }
 

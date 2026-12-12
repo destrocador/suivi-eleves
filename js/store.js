@@ -45,6 +45,134 @@
   const STRUCTURAL_DEBOUNCE_MS = 450;
 
   const CRITERIA_KEYS = ['participation', 'implication', 'comportement'];
+  const VALID_TERMS = ['T1', 'T2', 'T3'];
+
+  function sanitizeTerm(val) {
+    const str = String(val || '').trim().toUpperCase();
+    return VALID_TERMS.includes(str) ? str : 'T1';
+  }
+
+  function createEmptyCriterionCounts() {
+    return { c1: 0, c2: 0, c3: 0 };
+  }
+
+  function sanitizeCriterionCounts(raw) {
+    if (!raw || typeof raw !== 'object') return createEmptyCriterionCounts();
+    return {
+      c1: Math.max(0, Math.floor(Number(raw.c1) || 0)),
+      c2: Math.max(0, Math.floor(Number(raw.c2) || 0)),
+      c3: Math.max(0, Math.floor(Number(raw.c3) || 0))
+    };
+  }
+
+  function sanitizeTermStats(rawStats) {
+    if (!rawStats || typeof rawStats !== 'object') return null;
+    const cleaned = {};
+    let hasAny = false;
+
+    for (const term of VALID_TERMS) {
+      const entry = rawStats[term];
+      if (!entry || typeof entry !== 'object') continue;
+      const p = sanitizeCriterionCounts(entry.participation);
+      const imp = sanitizeCriterionCounts(entry.implication);
+      const comp = sanitizeCriterionCounts(entry.comportement);
+      const sessionsCount = Math.max(0, Math.floor(Number(entry.sessionsCount) || 0));
+      const totalMarks = p.c1 + p.c2 + p.c3 + imp.c1 + imp.c2 + imp.c3 + comp.c1 + comp.c2 + comp.c3;
+      if (sessionsCount > 0 || totalMarks > 0) {
+        cleaned[term] = {
+          participation: p,
+          implication: imp,
+          comportement: comp,
+          sessionsCount: Math.max(sessionsCount, totalMarks > 0 ? 1 : 0)
+        };
+        hasAny = true;
+      }
+    }
+
+    return hasAny ? cleaned : null;
+  }
+
+  /**
+   * Calcule la synthèse trimestrielle d'un élève et la traduit directement vers les
+   * niveaux attendus par l'application « Appréciations Collège • Pronote ».
+   * @param {object} student
+   * @param {'T1' | 'T2' | 'T3'} term
+   * @param {boolean} [includeCurrentSession]
+   */
+  function computeStudentTermSummary(student, term = 'T1', includeCurrentSession = false) {
+    const cleanTerm = sanitizeTerm(term);
+    const saved = student?.termStats?.[cleanTerm];
+
+    const counts = {
+      participation: sanitizeCriterionCounts(saved?.participation),
+      implication: sanitizeCriterionCounts(saved?.implication),
+      comportement: sanitizeCriterionCounts(saved?.comportement)
+    };
+    let sessionsCount = Math.max(0, Math.floor(Number(saved?.sessionsCount) || 0));
+
+    if (includeCurrentSession && student) {
+      const p = sanitizeLevel(student.participation);
+      const imp = sanitizeLevel(student.implication);
+      const comp = sanitizeLevel(student.comportement);
+      if (p > 0 || imp > 0 || comp > 0) {
+        if (p > 0) counts.participation[`c${p}`] += 1;
+        if (imp > 0) counts.implication[`c${imp}`] += 1;
+        if (comp > 0) counts.comportement[`c${comp}`] += 1;
+        sessionsCount += 1;
+      }
+    }
+
+    const evaluateCriterion = (c, labels) => {
+      const total = c.c1 + c.c2 + c.c3;
+      if (total === 0) {
+        return { total: 0, avg: null, label: '', code: '', level: 0, ...c };
+      }
+      const avg = (1 * c.c1 + 2 * c.c2 + 3 * c.c3) / total;
+      const alertRatio = c.c1 / total;
+      let level;
+      if (avg <= 1.65 || alertRatio >= 0.4) {
+        level = 1;
+      } else if (avg <= 2.45) {
+        level = 2;
+      } else {
+        level = 3;
+      }
+      return {
+        total,
+        avg: Math.round(avg * 100) / 100,
+        level,
+        label: labels[level].label,
+        code: labels[level].code,
+        ...c
+      };
+    };
+
+    const bavardages = evaluateCriterion(counts.comportement, {
+      1: { label: 'Trop', code: 'trop' },
+      2: { label: 'Occasionnels', code: 'occasionnels' },
+      3: { label: 'Aucun', code: 'aucun' }
+    });
+
+    const implication = evaluateCriterion(counts.implication, {
+      1: { label: 'Trop peu', code: 'trop_peu' },
+      2: { label: 'Correcte', code: 'correcte' },
+      3: { label: 'Très bonne', code: 'tres_bonne' }
+    });
+
+    const participation = evaluateCriterion(counts.participation, {
+      1: { label: 'Insuffisante', code: 'insuffisante' },
+      2: { label: 'Moyenne', code: 'moyenne' },
+      3: { label: 'Active', code: 'active' }
+    });
+
+    return {
+      term: cleanTerm,
+      sessionsCount,
+      bavardages,
+      implication,
+      participation
+    };
+  }
 
   /**
    * Génère un identifiant unique stable compatible tous navigateurs (Desktop & iPadOS).
@@ -152,6 +280,8 @@ function validateAndNormalizeData(raw) {
             if (lastName) normalizedStudent.lastName = lastName;
             if (firstName) normalizedStudent.firstName = firstName;
             if (sexe) normalizedStudent.sexe = sexe;
+            const termStats = sanitizeTermStats(s.termStats);
+            if (termStats) normalizedStudent.termStats = termStats;
             return normalizedStudent;
           })
       : [];
@@ -179,9 +309,11 @@ function validateAndNormalizeData(raw) {
   const requestedActiveId = typeof raw.activeClassId === 'string' ? raw.activeClassId : '';
   const activeExists = classes.some((c) => c.id === requestedActiveId);
   const activeClassId = activeExists ? requestedActiveId : (classes[0]?.id || '');
+  const activeTerm = sanitizeTerm(raw.activeTerm);
 
   return {
     activeClassId,
+    activeTerm,
     classes
   };
 }
@@ -703,6 +835,7 @@ class TeacherStore {
     );
 
     this._state.data = {
+      ...this._state.data,
       activeClassId: newClass.id,
       classes
     };
@@ -758,7 +891,7 @@ class TeacherStore {
         ? (classes[0]?.id || '')
         : this._state.data.activeClassId;
 
-    this._state.data = { activeClassId, classes };
+    this._state.data = { ...this._state.data, activeClassId, classes };
     this._commit({ type: 'full', immediate: true });
   }
 
@@ -817,6 +950,7 @@ class TeacherStore {
     };
 
     this._state.data = {
+      ...this._state.data,
       activeClassId: newClass.id,
       classes: [...this._state.data.classes, newClass]
     };
@@ -985,6 +1119,7 @@ class TeacherStore {
         : (firstTouchedId || classes[0]?.id || '');
 
     this._state.data = {
+      ...this._state.data,
       activeClassId: nextActiveClassId,
       classes
     };
@@ -1030,6 +1165,7 @@ class TeacherStore {
     });
 
     this._state.data = {
+      ...this._state.data,
       activeClassId: active.id,
       classes
     };
@@ -1314,6 +1450,244 @@ class TeacherStore {
   }
 
   // =========================================================================
+  // CUMUL TRIMESTRIEL (T1 / T2 / T3) & EXPORT BULLETINS
+  // =========================================================================
+
+  getActiveTerm() {
+    return sanitizeTerm(this._state.data.activeTerm);
+  }
+
+  setActiveTerm(term) {
+    const clean = sanitizeTerm(term);
+    if (this._state.data.activeTerm === clean) return;
+    this._state.data = {
+      ...this._state.data,
+      activeTerm: clean
+    };
+    this._commit({ type: 'full', immediate: true });
+  }
+
+  /**
+   * Archive les pastilles de la séance en cours dans le bilan cumulé du trimestre
+   * (pour chaque élève évalué sur au moins 1 critère), puis remet à 0 les pastilles
+   * de la séance tout en conservant les notes individuelles et le cahier de bord.
+   * @param {'T1' | 'T2' | 'T3'} [term]
+   * @returns {{ archivedStudentsCount: number, term: string }}
+   */
+  archiveActiveSessionToTerm(term) {
+    const targetTerm = sanitizeTerm(term || this.getActiveTerm());
+    const active = this.getActiveClass();
+    if (!active) throw new Error('Aucune classe active sélectionnée.');
+
+    let archivedStudentsCount = 0;
+
+    this._updateActiveClass((cls) => ({
+      ...cls,
+      students: cls.students.map((stu) => {
+        const p = sanitizeLevel(stu.participation);
+        const imp = sanitizeLevel(stu.implication);
+        const comp = sanitizeLevel(stu.comportement);
+        const isEvaluated = p > 0 || imp > 0 || comp > 0;
+
+        if (!isEvaluated) {
+          return stu;
+        }
+
+        archivedStudentsCount += 1;
+        const prevStats = stu.termStats ? { ...stu.termStats } : {};
+        const prevTerm = prevStats[targetTerm] || {
+          participation: createEmptyCriterionCounts(),
+          implication: createEmptyCriterionCounts(),
+          comportement: createEmptyCriterionCounts(),
+          sessionsCount: 0
+        };
+
+        const nextTerm = {
+          participation: sanitizeCriterionCounts(prevTerm.participation),
+          implication: sanitizeCriterionCounts(prevTerm.implication),
+          comportement: sanitizeCriterionCounts(prevTerm.comportement),
+          sessionsCount: Math.max(0, Math.floor(Number(prevTerm.sessionsCount) || 0)) + 1
+        };
+
+        if (p > 0) nextTerm.participation[`c${p}`] += 1;
+        if (imp > 0) nextTerm.implication[`c${imp}`] += 1;
+        if (comp > 0) nextTerm.comportement[`c${comp}`] += 1;
+
+        prevStats[targetTerm] = nextTerm;
+
+        return {
+          ...stu,
+          participation: 0,
+          implication: 0,
+          comportement: 0,
+          termStats: prevStats
+        };
+      })
+    }), { type: 'full', immediate: true });
+
+    return { archivedStudentsCount, term: targetTerm };
+  }
+
+  /**
+   * Remet à zéro les cumuls statistiques d'un trimestre (sans toucher aux élèves,
+   * ni aux autres trimestres, ni au cahier de bord).
+   * @param {'T1' | 'T2' | 'T3'} term
+   * @param {{ allClasses?: boolean }} [options]
+   */
+  resetTermStats(term, { allClasses = false } = {}) {
+    const targetTerm = sanitizeTerm(term || this.getActiveTerm());
+    const stripStudentTerm = (stu) => {
+      if (!stu.termStats || !stu.termStats[targetTerm]) return stu;
+      const nextStats = { ...stu.termStats };
+      delete nextStats[targetTerm];
+      const cleaned = { ...stu };
+      if (Object.keys(nextStats).length > 0) {
+        cleaned.termStats = nextStats;
+      } else {
+        delete cleaned.termStats;
+      }
+      return cleaned;
+    };
+
+    if (allClasses) {
+      const classes = this._state.data.classes.map((cls) => ({
+        ...cls,
+        students: cls.students.map(stripStudentTerm)
+      }));
+      this._state.data = { ...this._state.data, classes };
+      this._commit({ type: 'full', immediate: true });
+    } else {
+      this._updateActiveClass((cls) => ({
+        ...cls,
+        students: cls.students.map(stripStudentTerm)
+      }), { type: 'full', immediate: true });
+    }
+  }
+
+  /**
+   * Construit l'objet d'export dédié aux bulletins scolaires (format `suivi-bulletins-v1`),
+   * directement compatible avec l'application « Appréciations Collège • Pronote ».
+   */
+  buildBulletinsExportPayload({ term, scope = 'active', includeCurrentSession = false } = {}) {
+    const targetTerm = sanitizeTerm(term || this.getActiveTerm());
+    const active = this.getActiveClass();
+    const targetClasses = scope === 'all'
+      ? this._state.data.classes
+      : (active ? [active] : []);
+
+    if (!targetClasses.length) {
+      throw new Error('Aucune classe disponible à exporter.');
+    }
+
+    const splitHelper = window.SuiviApp?.pronoteCsv?.splitFullName;
+
+    return {
+      format: 'suivi-bulletins-v1',
+      exportedAt: new Date().toISOString(),
+      term: targetTerm,
+      classes: targetClasses.map((cls) => ({
+        name: cls.name,
+        students: cls.students.map((stu) => {
+          const summary = computeStudentTermSummary(stu, targetTerm, includeCurrentSession);
+          let lastName = stu.lastName || '';
+          let firstName = stu.firstName || '';
+          if (!lastName && !firstName && typeof splitHelper === 'function') {
+            const split = splitHelper(stu.name);
+            lastName = split.lastName;
+            firstName = split.firstName;
+          }
+          return {
+            name: stu.name,
+            lastName,
+            firstName,
+            sexe: stu.sexe || '',
+            sessionsCount: summary.sessionsCount,
+            bavardages: summary.bavardages.label,
+            bavardagesCode: summary.bavardages.code,
+            implication: summary.implication.label,
+            implicationCode: summary.implication.code,
+            participation: summary.participation.label,
+            participationCode: summary.participation.code,
+            note: stu.note || '',
+            details: {
+              bavardages: {
+                fort: summary.bavardages.c1,
+                modere: summary.bavardages.c2,
+                aucun: summary.bavardages.c3,
+                moyenne: summary.bavardages.avg
+              },
+              implication: {
+                insuffisant: summary.implication.c1,
+                moyen: summary.implication.c2,
+                actif: summary.implication.c3,
+                moyenne: summary.implication.avg
+              },
+              participation: {
+                insuffisant: summary.participation.c1,
+                moyen: summary.participation.c2,
+                actif: summary.participation.c3,
+                moyenne: summary.participation.avg
+              }
+            }
+          };
+        })
+      }))
+    };
+  }
+
+  exportBulletinsJSON(options = {}) {
+    const payload = this.buildBulletinsExportPayload(options);
+    return JSON.stringify(payload, null, 2);
+  }
+
+  exportBulletinsCSV(options = {}) {
+    const payload = this.buildBulletinsExportPayload(options);
+    const escCsv = (val) => {
+      const s = String(val ?? '');
+      if (s.includes(';') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const header = [
+      'Classe',
+      'Nom',
+      'Prénom',
+      'Élève',
+      'Sexe',
+      'Trimestre',
+      'Séances évaluées',
+      'Bavardages',
+      'Implication',
+      'Participation',
+      'Observations'
+    ];
+
+    const rows = [header.map(escCsv).join(';')];
+    for (const cls of payload.classes) {
+      for (const stu of cls.students) {
+        rows.push([
+          cls.name,
+          stu.lastName,
+          stu.firstName,
+          stu.name,
+          stu.sexe,
+          payload.term,
+          stu.sessionsCount,
+          stu.bavardages || 'Non évalué',
+          stu.implication || 'Non évalué',
+          stu.participation || 'Non évalué',
+          stu.note
+        ].map(escCsv).join(';'));
+      }
+    }
+
+    // BOM UTF-8 pour une ouverture directe avec accents parfaits dans Excel Windows
+    return `\uFEFF${rows.join('\r\n')}`;
+  }
+
+  // =========================================================================
   // EXPORT / IMPORT JSON (PORTABILITÉ & SAUVEGARDE MANUELLE)
   // =========================================================================
 
@@ -1350,6 +1724,7 @@ class TeacherStore {
     );
 
     this._state.data = {
+      ...this._state.data,
       activeClassId: active.id,
       classes
     };
@@ -1510,12 +1885,14 @@ class TeacherStore {
   window.SuiviApp.storeModule = {
     store,
     CRITERIA_KEYS,
+    VALID_TERMS,
     generateId,
     getTodayISO,
     getTimestampForFilename,
     validateAndNormalizeData,
     createDemoData,
     getSortedSessionsDesc,
-    getLoggedSessionsDesc
+    getLoggedSessionsDesc,
+    computeStudentTermSummary
   };
 })();

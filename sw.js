@@ -6,7 +6,7 @@
  * (Firestore gère sa propre persistance IndexedDB).
  */
 
-const CACHE_NAME = 'suivi-enseignant-v3';
+const CACHE_NAME = 'suivi-enseignant-v4';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
