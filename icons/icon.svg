@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tableau de Bord Enseignant">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Notebook card -->
+  <rect x="116" y="96" width="280" height="320" rx="28" fill="#ffffff" fill-opacity="0.96"/>
+  <!-- Spine rings -->
+  <rect x="96" y="148" width="40" height="18" rx="9" fill="#c7d2fe"/>
+  <rect x="96" y="214" width="40" height="18" rx="9" fill="#c7d2fe"/>
+  <rect x="96" y="280" width="40" height="18" rx="9" fill="#c7d2fe"/>
+  <rect x="96" y="346" width="40" height="18" rx="9" fill="#c7d2fe"/>
+  <!-- Header bar inside notebook -->
+  <rect x="160" y="136" width="192" height="24" rx="12" fill="#4f46e5"/>
+  <!-- Three criteria rows with traffic-light dots -->
+  <rect x="160" y="196" width="96" height="18" rx="9" fill="#cbd5e1"/>
+  <circle cx="290" cy="205" r="14" fill="#ef4444" fill-opacity="0.25"/>
+  <circle cx="326" cy="205" r="14" fill="#f59e0b" fill-opacity="0.25"/>
+  <circle cx="362" cy="205" r="14" fill="#10b981"/>
+
+  <rect x="160" y="256" width="96" height="18" rx="9" fill="#cbd5e1"/>
+  <circle cx="290" cy="265" r="14" fill="#ef4444" fill-opacity="0.25"/>
+  <circle cx="326" cy="265" r="14" fill="#f59e0b"/>
+  <circle cx="362" cy="265" r="14" fill="#10b981" fill-opacity="0.25"/>
+
+  <rect x="160" y="316" width="96" height="18" rx="9" fill="#cbd5e1"/>
+  <circle cx="290" cy="325" r="14" fill="#ef4444" fill-opacity="0.25"/>
+  <circle cx="326" cy="325" r="14" fill="#f59e0b" fill-opacity="0.25"/>
+  <circle cx="362" cy="325" r="14" fill="#10b981"/>
+
+  <!-- Bottom progress accent -->
+  <rect x="160" y="368" width="150" height="12" rx="6" fill="#e2e8f0"/>
+</svg>
