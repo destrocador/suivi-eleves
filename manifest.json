@@ -1,0 +1,20 @@
+{
+  "name": "Tableau de Bord Enseignant — Suivi & Cahier de Bord",
+  "short_name": "Suivi Classes",
+  "description": "Application de suivi rapide des élèves et cahier de bord enseignant synchronisée en temps réel.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#3730a3",
+  "lang": "fr-FR",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

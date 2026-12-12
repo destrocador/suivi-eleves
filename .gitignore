@@ -1,0 +1,8 @@
+# Protection RGPD : ne jamais publier les sauvegardes nominatives ni les exports Pronote sur GitHub
+sauvegardes/*.json
+sauvegardes/*.csv
+*.csv
+
+# Fichiers système
+.DS_Store
+Thumbs.db

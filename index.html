@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tableau de Bord Enseignant — Suivi des Classes & Cahier de Bord</title>
+  <meta name="description" content="Application web progressive de suivi rapide des élèves et cahier de bord enseignant, synchronisée sur dépôt privé GitHub." />
+
+  <!-- PWA & iPadOS / iOS Meta -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <meta name="theme-color" content="#3730a3" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Suivi Classes" />
+
+  <!-- Tailwind CSS via CDN (statique pur sans étape de build) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              800: '#3730a3',
+              900: '#312e81'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Feuille de styles complémentaire (tactile iPadOS 44x44px, animations, safe areas) -->
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- =======================================================================
+       ÉCRAN DE CHARGEMENT INITIAL
+       ======================================================================= -->
+  <div id="loading-view" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-50">
+    <div class="flex flex-col items-center gap-4">
+      <div class="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-200 animate-pulse">
+        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      </div>
+      <p class="text-sm font-medium text-slate-600">Initialisation du tableau de bord…</p>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       VUE 1 : CONNEXION GITHUB (DÉPÔT PRIVÉ) OU MODE LOCAL (#auth-view)
+       ======================================================================= -->
+  <section id="auth-view" class="hidden min-h-screen flex items-center justify-center px-4 py-8 bg-gradient-to-br from-indigo-50 via-slate-50 to-sky-50" aria-label="Connexion enseignant">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl shadow-slate-200/70 border border-slate-200/80 p-6 sm:p-8">
+      <!-- En-tête -->
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-200 mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Tableau de Bord Enseignant</h1>
+        <p class="text-sm text-slate-500 mt-1">Synchronisé sur votre dépôt privé GitHub</p>
+      </div>
+
+      <!-- Zone d'erreur GitHub explicite et pédagogique -->
+      <div id="auth-error-box" class="hidden mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert" aria-live="polite">
+        <div class="flex items-start gap-2.5">
+          <svg class="w-5 h-5 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+          </svg>
+          <div>
+            <p id="auth-error-title" class="font-semibold text-red-900"></p>
+            <p id="auth-error-detail" class="text-xs text-red-700 mt-1 leading-relaxed"></p>
+            <p id="auth-error-code" class="text-[11px] font-mono text-red-500 mt-1.5"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Formulaire Dépôt Privé GitHub -->
+      <form id="auth-form" class="space-y-4" novalidate>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="auth-gh-owner" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Compte GitHub</label>
+            <input
+              id="auth-gh-owner"
+              name="owner"
+              type="text"
+              autocomplete="username"
+              required
+              value="destrocador"
+              placeholder="destrocador"
+              class="w-full touch-target px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+            />
+          </div>
+
+          <div>
+            <label for="auth-gh-repo" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Dépôt privé</label>
+            <input
+              id="auth-gh-repo"
+              name="repo"
+              type="text"
+              required
+              value="suivi-eleves-data"
+              placeholder="suivi-eleves-data"
+              class="w-full touch-target px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="auth-gh-token" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Jeton d'accès GitHub (Fine-grained Token)</label>
+          <div class="relative">
+            <input
+              id="auth-gh-token"
+              name="token"
+              type="password"
+              autocomplete="current-password"
+              required
+              placeholder="github_pat_…"
+              class="w-full touch-target pl-3.5 pr-12 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+            />
+            <button
+              id="auth-toggle-token-btn"
+              type="button"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 rounded-lg"
+              aria-label="Afficher ou masquer le jeton"
+            >
+              Voir
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">Saisi une seule fois par appareil (mémorisé localement dans ce navigateur).</p>
+        </div>
+
+        <button
+          id="auth-submit-btn"
+          type="submit"
+          class="w-full touch-target mt-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          <span>Se connecter &amp; Synchroniser (GitHub)</span>
+        </button>
+      </form>
+
+      <!-- Aide rapide intégrée -->
+      <details class="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs text-slate-600">
+        <summary class="cursor-pointer font-semibold text-slate-700 select-none">
+          Comment créer mon dépôt privé &amp; mon jeton en 2 min ?
+        </summary>
+        <ol class="list-decimal list-inside space-y-1.5 mt-2.5 leading-relaxed">
+          <li>Sur GitHub, créez un nouveau dépôt <strong>Private</strong> nommé <code class="font-mono bg-white px-1 rounded border border-slate-200">suivi-eleves-data</code> (cochez <em>Add a README file</em>).</li>
+          <li>Allez dans <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</strong>.</li>
+          <li>Dans <em>Repository access</em>, choisissez <strong>Only select repositories</strong> → <code class="font-mono bg-white px-1 rounded border border-slate-200">suivi-eleves-data</code>.</li>
+          <li>Dans <em>Permissions → Repository permissions</em>, mettez <strong>Contents</strong> sur <strong>Read and write</strong>, puis générez et collez le jeton ci-dessus.</li>
+        </ol>
+      </details>
+
+      <!-- Séparateur -->
+      <div class="relative my-5">
+        <div class="absolute inset-0 flex items-center" aria-hidden="true">
+          <div class="w-full border-t border-slate-200"></div>
+        </div>
+        <div class="relative flex justify-center text-xs uppercase tracking-wider">
+          <span class="bg-white px-3 text-slate-400 font-medium">ou sans compte</span>
+        </div>
+      </div>
+
+      <!-- Bouton Mode Local -->
+      <button
+        id="local-mode-btn"
+        type="button"
+        class="w-full touch-target inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 hover:border-slate-400 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition"
+      >
+        <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+        </svg>
+        <span>Utiliser en mode local (sans GitHub)</span>
+      </button>
+
+      <p class="text-[11px] text-slate-400 text-center mt-4 leading-relaxed">
+        Vos données élèves restent strictement privées dans votre dépôt personnel GitHub (<code class="font-mono">data/suivi-classes.json</code>), jamais publiées sur GitHub Pages.
+      </p>
+    </div>
+  </section>
+
+  <!-- =======================================================================
+       VUE 2 : ESPACE DE TRAVAIL PRINCIPAL (#app-view)
+       ======================================================================= -->
+  <div id="app-view" class="hidden min-h-screen flex flex-col">
+
+    <!-- BARRE SUPÉRIEURE PERSISTANTE (HEADER) -->
+    <header class="sticky top-0 z-30 sticky-header bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <!-- Gauche : Identité + Sélecteur de classe -->
+        <div class="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-[220px]">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm" title="Tableau de Bord Enseignant">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+
+          <div class="flex items-center gap-2 flex-1 max-w-xs">
+            <label for="active-class-select" class="sr-only">Classe active</label>
+            <select
+              id="active-class-select"
+              aria-label="Sélectionner la classe active"
+              class="w-full touch-target rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition cursor-pointer"
+            ></select>
+          </div>
+
+          <button
+            id="manage-classes-btn"
+            type="button"
+            class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-[0.98] transition shrink-0"
+            title="Créer, renommer, supprimer des classes et importer des élèves"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" />
+            </svg>
+            <span class="hidden sm:inline">Gérer les classes &amp; élèves</span>
+            <span class="sm:hidden">Classes</span>
+          </button>
+        </div>
+
+        <!-- Droite : État synchro + Export/Import + Déconnexion -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+          <!-- Badge de synchronisation -->
+          <div
+            id="sync-status-badge"
+            class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border bg-slate-100 text-slate-700 border-slate-200"
+            role="status"
+            aria-live="polite"
+          >
+            <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="sync-status-text">Initialisation…</span>
+          </div>
+
+          <!-- Actualiser depuis GitHub (visible en mode GitHub) -->
+          <button
+            id="refresh-github-btn"
+            type="button"
+            class="hidden touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 sm:px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-[0.98] transition"
+            title="Récupérer la dernière version depuis votre dépôt privé GitHub"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+            <span class="hidden md:inline">Actualiser</span>
+          </button>
+
+          <!-- Exporter JSON -->
+          <button
+            id="export-json-btn"
+            type="button"
+            class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition"
+            title="Exporter une sauvegarde complète au format JSON"
+          >
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+            <span class="hidden lg:inline">Exporter JSON</span>
+          </button>
+
+          <!-- Importer JSON -->
+          <button
+            id="import-json-btn"
+            type="button"
+            class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition"
+            title="Importer une sauvegarde JSON existante"
+          >
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+            <span class="hidden lg:inline">Importer JSON</span>
+          </button>
+          <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" />
+
+          <!-- Déconnexion -->
+          <button
+            id="signout-btn"
+            type="button"
+            class="touch-target inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition"
+            title="Se déconnecter"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" />
+            </svg>
+            <span class="hidden md:inline">Déconnexion</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENU PRINCIPAL -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+      <!-- État vide si aucune classe n'existe -->
+      <section id="empty-classes-state" class="hidden bg-white rounded-3xl border border-dashed border-slate-300 p-8 sm:p-12 text-center max-w-xl mx-auto mt-6">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold text-slate-900">Aucune classe configurée</h2>
+        <p class="text-sm text-slate-500 mt-2">Créez votre première classe manuellement ou importez directement un fichier CSV issu de Pronote (vos classes et élèves seront créés automatiquement).</p>
+        <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button
+            id="empty-create-class-btn"
+            type="button"
+            class="w-full sm:w-auto touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition"
+          >
+            + Créer ma première classe
+          </button>
+          <button
+            id="empty-import-pronote-btn"
+            type="button"
+            class="w-full sm:w-auto touch-target inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition"
+          >
+            Importer un CSV Pronote
+          </button>
+        </div>
+      </section>
+
+      <!-- ESPACE DE TRAVAIL D'UNE CLASSE ACTIVE -->
+      <div id="workspace-content" class="space-y-5">
+
+        <!-- BANDEAU PERMANENT "DERNIER ARRÊT DE COURS" -->
+        <section
+          id="last-stop-banner"
+          aria-label="Dernier arrêt de cours"
+          class="rounded-2xl bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-200/70 p-4 sm:p-5"
+        >
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1.5 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-100">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  Dernier arrêt de cours
+                </span>
+                <span id="banner-date" class="text-xs font-semibold text-indigo-100"></span>
+                <span id="banner-chapter" class="hidden rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold text-white truncate max-w-full"></span>
+              </div>
+
+              <p id="banner-stop-text" class="text-base sm:text-lg font-semibold leading-snug text-white break-words">
+                Aucune séance enregistrée pour cette classe.
+              </p>
+
+              <p id="banner-homework-wrap" class="hidden text-xs sm:text-sm text-indigo-100 flex items-start gap-1.5 pt-0.5">
+                <span class="font-bold text-amber-200 shrink-0">Devoirs :</span>
+                <span id="banner-homework-text" class="break-words"></span>
+              </p>
+            </div>
+
+            <div class="shrink-0 flex items-center">
+              <button
+                id="quick-add-stop-btn"
+                type="button"
+                class="w-full md:w-auto touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-indigo-700 shadow-sm hover:bg-indigo-50 active:scale-[0.98] transition"
+              >
+                <span>+ Noter l'arrêt du jour</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- NAVIGATION PAR ONGLETS -->
+        <nav class="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm" role="tablist" aria-label="Vues de la classe">
+          <button
+            id="tab-btn-students"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="tab-panel-students"
+            class="nav-tab flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Suivi Rapide des Élèves</span>
+            <span id="tab-students-count" class="rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-bold text-slate-700">0</span>
+          </button>
+
+          <button
+            id="tab-btn-logbook"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="tab-panel-logbook"
+            class="nav-tab flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+            </svg>
+            <span>Cahier de Bord &amp; Séances</span>
+            <span id="tab-sessions-count" class="rounded-full bg-slate-200/80 px-2 py-0.5 text-xs font-bold text-slate-700">0</span>
+          </button>
+        </nav>
+
+        <!-- ===================================================================
+             ONGLET 1 : SUIVI RAPIDE DES ÉLÈVES
+             =================================================================== -->
+        <section id="tab-panel-students" role="tabpanel" aria-labelledby="tab-btn-students" class="space-y-4">
+          <!-- Barre d'outils de l'onglet 1 -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+            <div class="flex flex-wrap items-center gap-3 flex-1">
+              <!-- Recherche rapide d'élève -->
+              <div class="relative flex-1 min-w-[200px] max-w-sm">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                </svg>
+                <input
+                  id="student-search-input"
+                  type="search"
+                  placeholder="Filtrer un élève…"
+                  aria-label="Filtrer les élèves par nom"
+                  class="w-full touch-target pl-10 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                />
+              </div>
+
+              <!-- Légende compacte + compteur d'évaluation -->
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                <span id="students-eval-summary" class="font-semibold text-slate-700">0 / 0 évalués</span>
+                <span class="hidden xl:inline text-slate-300">|</span>
+                <span class="hidden xl:inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Insuffisant</span>
+                <span class="hidden xl:inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Moyen</span>
+                <span class="hidden xl:inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Satisfaisant</span>
+              </div>
+            </div>
+
+            <!-- Action globale : Réinitialiser les pastilles -->
+            <button
+              id="reset-session-criteria-btn"
+              type="button"
+              class="touch-target inline-flex items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 hover:bg-amber-100 active:scale-[0.98] transition shrink-0"
+            >
+              <svg class="w-4 h-4 text-amber-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+              </svg>
+              <span>Réinitialiser les pastilles de la séance</span>
+            </button>
+          </div>
+
+          <!-- Grille responsive des cartes élèves : 1 col mobile, 2 cols iPad portrait (md), 3 cols PC/iPad paysage (lg) -->
+          <div id="students-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+          <!-- État vide élèves -->
+          <div id="students-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+            <p id="students-empty-message" class="text-sm font-medium text-slate-600">Aucun élève dans cette classe pour le moment.</p>
+            <button
+              id="empty-add-students-btn"
+              type="button"
+              class="mt-4 touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition"
+            >
+              + Importer ou ajouter des élèves
+            </button>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             ONGLET 2 : CAHIER DE BORD & HISTORIQUE DES SÉANCES
+             =================================================================== -->
+        <section id="tab-panel-logbook" role="tabpanel" aria-labelledby="tab-btn-logbook" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+          <!-- Formulaire d'ajout / édition de séance -->
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sticky lg:top-24">
+            <div class="flex items-center justify-between mb-4">
+              <h2 id="session-form-title" class="text-base font-bold text-slate-900">Enregistrer une séance</h2>
+              <button
+                id="session-cancel-edit-btn"
+                type="button"
+                class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 underline"
+              >
+                Annuler la modification
+              </button>
+            </div>
+
+            <form id="session-form" class="space-y-4">
+              <input id="session-edit-id" type="hidden" value="" />
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="session-date" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Date</label>
+                  <input
+                    id="session-date"
+                    name="date"
+                    type="date"
+                    required
+                    class="w-full touch-target px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label for="session-chapter" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Séquence / Chapitre</label>
+                  <input
+                    id="session-chapter"
+                    name="chapter"
+                    type="text"
+                    list="chapters-datalist"
+                    placeholder="Ex. Ch. 3 — Les fractions"
+                    autocomplete="off"
+                    class="w-full touch-target px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <datalist id="chapters-datalist"></datalist>
+                </div>
+              </div>
+
+              <!-- Raccourcis cliquables vers les séquences/chapitres préparés -->
+              <div id="chapters-quick-picks-wrap" class="hidden space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Séquences de la classe (clic rapide)</span>
+                  <button id="manage-sequences-shortcut-btn" type="button" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 underline">
+                    Gérer les séquences
+                  </button>
+                </div>
+                <div id="chapters-quick-picks" class="flex flex-wrap gap-1.5"></div>
+              </div>
+
+              <div>
+                <label for="session-stop" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                  Où je me suis arrêté précisément <span class="text-red-500">*</span>
+                </label>
+                <textarea
+                  id="session-stop"
+                  name="stop"
+                  rows="4"
+                  required
+                  placeholder="Ex. Correction ex. 4 p. 72 terminée. Bilan II.2 recopié jusqu'à l'exemple 1 (rester à faire l'exemple 2)."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
+                ></textarea>
+              </div>
+
+              <div>
+                <label for="session-homework" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                  Travail à faire / Devoirs <span class="font-normal text-slate-400">(optionnel)</span>
+                </label>
+                <input
+                  id="session-homework"
+                  name="homework"
+                  type="text"
+                  placeholder="Ex. Ex. 5 et 6 p. 73 + apprendre la propriété pour jeudi"
+                  class="w-full touch-target px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <button
+                id="session-submit-btn"
+                type="submit"
+                class="w-full touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.99] transition"
+              >
+                Enregistrer la séance
+              </button>
+            </form>
+          </div>
+
+          <!-- Historique chronologique inversé -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Historique des séances</h2>
+                <p class="text-xs text-slate-500">Du plus récent au plus ancien</p>
+              </div>
+              <div class="relative w-full sm:w-64">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                </svg>
+                <input
+                  id="session-search-input"
+                  type="search"
+                  placeholder="Filtrer par chapitre ou mot-clé…"
+                  aria-label="Filtrer l'historique des séances"
+                  class="w-full touch-target pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div id="sessions-list" class="space-y-3"></div>
+
+            <div id="sessions-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+              <p id="sessions-empty-message" class="text-sm text-slate-500">Aucune séance enregistrée pour cette classe.</p>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- =======================================================================
+       MODALE 1 : GESTION DES CLASSES & ÉLÈVES (#classes-modal)
+       ======================================================================= -->
+  <div id="classes-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="classes-modal-title">
+    <div class="modal-panel w-full max-w-3xl max-h-[90vh] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <!-- En-tête modale -->
+      <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200">
+        <div>
+          <h2 id="classes-modal-title" class="text-lg font-bold text-slate-900">Gérer les classes &amp; élèves</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Organisation annuelle, import en masse et duplication des séquences</p>
+        </div>
+        <button type="button" data-close-modal="classes-modal" class="touch-target rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition" aria-label="Fermer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Sous-onglets de la modale -->
+      <div class="px-5 sm:px-6 pt-3 pb-2 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
+        <button id="modal-tab-classes" type="button" class="touch-target px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white transition">
+          1. Classes &amp; Archivage
+        </button>
+        <button id="modal-tab-students" type="button" class="touch-target px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">
+          2. Élèves (ajout, transfert)
+        </button>
+        <button id="modal-tab-sequences" type="button" class="touch-target px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">
+          3. Séquences / Chapitres
+        </button>
+      </div>
+
+      <!-- Corps scrollable -->
+      <div class="p-5 sm:p-6 overflow-y-auto thin-scrollbar space-y-6 flex-1">
+
+        <!-- PANNEAU A : CLASSES & DUPLICATION -->
+        <div id="modal-panel-classes" class="space-y-6">
+          <!-- Créer une classe -->
+          <form id="create-class-form" class="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
+            <label for="new-class-name" class="block text-sm font-bold text-slate-800">Créer une nouvelle classe</label>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="new-class-name"
+                type="text"
+                required
+                placeholder="Ex. 6e A, 5e B, 4e C…"
+                class="flex-1 touch-target px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button type="submit" class="touch-target rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition shrink-0">
+                + Créer la classe
+              </button>
+            </div>
+          </form>
+
+          <!-- Liste des classes existantes -->
+          <div>
+            <h3 class="text-sm font-bold text-slate-800 mb-3">Mes classes</h3>
+            <div id="modal-classes-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Archivage / Réutilisation annuelle (Dupliquer les séquences sans les élèves) -->
+          <form id="duplicate-structure-form" class="bg-indigo-50/70 rounded-2xl border border-indigo-200 p-4 space-y-3">
+            <div>
+              <h3 class="text-sm font-bold text-indigo-950">Réutilisation annuelle — Dupliquer les séquences / chapitres</h3>
+              <p class="text-xs text-indigo-800/80 mt-0.5">Crée une nouvelle classe vierge d'élèves en reprenant la trame des chapitres de la classe source pour préparer l'année suivante.</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="duplicate-source-select" class="block text-xs font-semibold text-indigo-900 mb-1">Classe source</label>
+                <select id="duplicate-source-select" class="w-full touch-target px-3 py-2 rounded-xl border border-indigo-200 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+              </div>
+              <div>
+                <label for="duplicate-target-name" class="block text-xs font-semibold text-indigo-900 mb-1">Nom de la nouvelle classe</label>
+                <input
+                  id="duplicate-target-name"
+                  type="text"
+                  required
+                  placeholder="Ex. 6e A (2026-2027)"
+                  class="w-full touch-target px-3.5 py-2 rounded-xl border border-indigo-200 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <label class="inline-flex items-center gap-2 text-xs text-indigo-900 cursor-pointer">
+                <input id="duplicate-keep-details" type="checkbox" class="w-4 h-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500" />
+                <span>Reprendre aussi le détail des arrêts/devoirs (sinon 1 trame par chapitre)</span>
+              </label>
+              <button type="submit" class="touch-target rounded-xl bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-800 transition shrink-0">
+                Dupliquer la structure
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- PANNEAU B : ÉLÈVES (AJOUT UNITAIRE, IMPORT EN MASSE, CHANGEMENT DE CLASSE) -->
+        <div id="modal-panel-students" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 rounded-2xl border border-slate-200 px-4 py-3">
+            <label for="modal-students-class-select" class="text-xs font-semibold uppercase tracking-wide text-slate-500">Classe en cours de gestion :</label>
+            <select
+              id="modal-students-class-select"
+              class="touch-target min-w-[180px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            ></select>
+          </div>
+
+          <!-- Import direct CSV Pronote (Nom, Prénom, Classe, Sexe) -->
+          <div class="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold text-indigo-950">Importer un fichier CSV Pronote</h3>
+                <p class="text-xs text-indigo-900/80 mt-0.5">Extraction automatique des colonnes <strong>Nom, Prénom, Classe et Sexe</strong> (encodage UTF-8 et Windows-1252 supportés). Les classes absentes sont créées automatiquement.</p>
+              </div>
+              <button
+                id="pronote-csv-btn"
+                type="button"
+                class="touch-target inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition shrink-0"
+              >
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+                <span>Choisir un CSV Pronote…</span>
+              </button>
+              <input id="pronote-csv-input" type="file" accept=".csv,text/csv,text/plain" class="hidden" />
+            </div>
+
+            <!-- Aperçu avant validation de l'import Pronote -->
+            <div id="pronote-csv-preview" class="hidden rounded-2xl border border-indigo-200 bg-white p-3.5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p id="pronote-csv-summary" class="text-xs font-bold text-indigo-950"></p>
+                <span id="pronote-csv-meta" class="text-[11px] font-medium text-slate-500"></span>
+              </div>
+
+              <div id="pronote-csv-classes-pills" class="flex flex-wrap gap-1.5"></div>
+
+              <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                    <tr>
+                      <th class="px-2.5 py-1.5">Nom</th>
+                      <th class="px-2.5 py-1.5">Prénom</th>
+                      <th class="px-2.5 py-1.5">Classe</th>
+                      <th class="px-2.5 py-1.5">Sexe</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pronote-csv-sample-rows" class="divide-y divide-slate-100 text-slate-800"></tbody>
+                </table>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                <label id="pronote-use-classes-wrap" class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input id="pronote-use-classes-checkbox" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span>Créer automatiquement les classes du CSV et répartir les élèves</span>
+                </label>
+                <div class="flex items-center gap-2 justify-end">
+                  <button id="pronote-csv-cancel-btn" type="button" class="touch-target rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    Annuler
+                  </button>
+                  <button id="pronote-csv-confirm-btn" type="button" class="touch-target rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition">
+                    Confirmer l'import Pronote
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ajout rapide d'un élève unique -->
+          <form id="add-single-student-form" class="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2.5">
+            <label for="single-student-name" class="block text-sm font-bold text-slate-800">Ajouter un élève manuellement</label>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="single-student-name"
+                type="text"
+                required
+                placeholder="NOM Prénom (ex. DURAND Camille)"
+                class="flex-1 touch-target px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <select
+                id="single-student-sexe"
+                aria-label="Sexe de l'élève"
+                class="touch-target rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">Sexe (opt.)</option>
+                <option value="F">Fille (F)</option>
+                <option value="M">Garçon (M)</option>
+              </select>
+              <button type="submit" class="touch-target rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition shrink-0">
+                + Ajouter
+              </button>
+            </div>
+          </form>
+
+          <!-- Import en masse par copier-coller -->
+          <details class="rounded-2xl border border-slate-200 bg-white p-4">
+            <summary class="cursor-pointer text-sm font-bold text-slate-800 select-none">
+              Ou coller une liste texte brute (un élève par ligne)
+            </summary>
+            <form id="bulk-import-students-form" class="space-y-3 mt-3">
+              <p class="text-xs text-slate-500">Collez une liste avec <strong>un élève par ligne</strong>. Les lignes vides et les doublons déjà présents sont ignorés automatiquement.</p>
+              <textarea
+                id="bulk-students-textarea"
+                rows="4"
+                placeholder="ALAMI Yasmine&#10;BERNARD Lucas&#10;DUPONT Chloé&#10;MARTIN Nathan"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
+              ></textarea>
+              <div class="flex items-center justify-between gap-3">
+                <span id="bulk-preview-count" class="text-xs text-slate-500">0 ligne détectée</span>
+                <button type="submit" class="touch-target rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition">
+                  + Importer la liste
+                </button>
+              </div>
+            </form>
+          </details>
+
+          <!-- Liste des élèves de la classe active (renommer, changer de classe, supprimer) -->
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-sm font-bold text-slate-800">Élèves inscrits (<span id="modal-students-count">0</span>)</h3>
+              <button id="sort-students-alpha-btn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline">
+                Trier A → Z
+              </button>
+            </div>
+            <div id="modal-students-list" class="space-y-2 max-h-72 overflow-y-auto thin-scrollbar pr-1"></div>
+          </div>
+        </div>
+
+        <!-- PANNEAU C : PRÉPARATION DES SÉQUENCES / CHAPITRES -->
+        <div id="modal-panel-sequences" class="hidden space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 rounded-2xl border border-slate-200 px-4 py-3">
+            <label for="modal-sequences-class-select" class="text-xs font-semibold uppercase tracking-wide text-slate-500">Classe ciblée :</label>
+            <select
+              id="modal-sequences-class-select"
+              class="touch-target min-w-[180px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            ></select>
+          </div>
+
+          <form id="bulk-sequences-form" class="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div>
+              <label for="bulk-sequences-textarea" class="block text-sm font-bold text-slate-800">Renseigner les séquences / chapitres de l'année</label>
+              <p class="text-xs text-slate-500 mt-0.5">Saisissez ou collez vos intitulés (<strong>une séquence par ligne</strong>). Elles apparaîtront immédiatement en suggestion rapide dans le Cahier de bord.</p>
+            </div>
+            <textarea
+              id="bulk-sequences-textarea"
+              rows="4"
+              placeholder="Séquence 1 — Les nombres entiers&#10;Séquence 2 — Les fractions simples&#10;Séquence 3 — Symétrie axiale"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            ></textarea>
+            <div class="flex items-center justify-between gap-3">
+              <span id="sequences-preview-count" class="text-xs text-slate-500">0 séquence détectée</span>
+              <button type="submit" class="touch-target rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 transition">
+                + Ajouter les séquences
+              </button>
+            </div>
+          </form>
+
+          <div>
+            <h3 class="text-sm font-bold text-slate-800 mb-2.5">Séquences / Chapitres enregistrés (<span id="modal-sequences-count">0</span>)</h3>
+            <div id="modal-sequences-list" class="space-y-2 max-h-72 overflow-y-auto thin-scrollbar pr-1"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODALE 2 : NOTE INDIVIDUELLE ÉLÈVE (#note-modal)
+       ======================================================================= -->
+  <div id="note-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/50 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
+    <div class="modal-panel w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+        <div>
+          <h2 id="note-modal-title" class="text-base font-bold text-slate-900">Observation élève</h2>
+          <p id="note-modal-student-name" class="text-xs font-semibold text-indigo-600 mt-0.5"></p>
+        </div>
+        <button type="button" data-close-modal="note-modal" class="touch-target rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition" aria-label="Fermer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="note-modal-form" class="p-6 space-y-4">
+        <input id="note-modal-student-id" type="hidden" value="" />
+        <div>
+          <label for="note-modal-textarea" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Note / Remarque ponctuelle</label>
+          <textarea
+            id="note-modal-textarea"
+            rows="4"
+            placeholder="Ex. Oubli de cahier, excellente explication au tableau, à placer devant…"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
+          ></textarea>
+          <p class="text-[11px] text-slate-400 mt-1">Cette note reste conservée lorsque vous réinitialisez les pastilles de la séance.</p>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <button
+            id="note-modal-clear-btn"
+            type="button"
+            class="touch-target rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-50 hover:border-red-200 transition"
+          >
+            Effacer la note
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" data-close-modal="note-modal" class="touch-target rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-50 transition">
+              Annuler
+            </button>
+            <button type="submit" class="touch-target rounded-xl bg-indigo-600 px-5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 transition">
+              Enregistrer
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODALE 3 : CONFIRMATION RÉUTILISABLE (#confirm-modal)
+       ======================================================================= -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-panel w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4">
+      <div class="flex items-start gap-3">
+        <div id="confirm-modal-icon" class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+          </svg>
+        </div>
+        <div>
+          <h2 id="confirm-modal-title" class="text-base font-bold text-slate-900">Confirmation</h2>
+          <p id="confirm-modal-message" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="confirm-modal-cancel-btn" type="button" class="touch-target rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+          Annuler
+        </button>
+        <button id="confirm-modal-ok-btn" type="button" class="touch-target rounded-xl bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 transition">
+          Confirmer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEUR DES NOTIFICATIONS TOAST -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none" aria-live="polite"></div>
+
+  <!-- SCRIPTS APPLICATIFS (compatibles GitHub Pages HTTPS et ouverture directe file://) -->
+  <script defer src="./js/github-sync.js"></script>
+  <script defer src="./js/pronote-csv.js"></script>
+  <script defer src="./js/store.js"></script>
+  <script defer src="./js/ui.js"></script>
+  <script defer src="./js/app.js"></script>
+
+  <!-- Garde-fou : empêche l'écran de chargement de rester bloqué en cas d'erreur de chargement -->
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        if (!window.__SUIVI_APP_BOOTED__) {
+          var loading = document.getElementById('loading-view');
+          if (loading) {
+            loading.innerHTML =
+              '<div class="max-w-md mx-4 rounded-2xl border border-red-200 bg-white p-6 text-center shadow-lg">' +
+              '<p class="text-base font-bold text-red-700">Impossible de démarrer l\'application</p>' +
+              '<p class="text-sm text-slate-600 mt-2">Vérifiez que tous les fichiers du dossier <code class="font-mono bg-slate-100 px-1 rounded">js/</code> sont présents à côté de <code class="font-mono bg-slate-100 px-1 rounded">index.html</code>, puis rechargez la page.</p>' +
+              '</div>';
+          }
+        }
+      }, 2500);
+    });
+  </script>
+</body>
+</html>
