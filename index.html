@@ -649,7 +649,17 @@
 
           <!-- Liste des classes existantes -->
           <div>
-            <h3 class="text-sm font-bold text-slate-800 mb-3">Mes classes</h3>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-slate-800">Mes classes</h3>
+              <div class="flex items-center gap-2">
+                <button id="sort-classes-college-btn" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition">
+                  Trier 6e → 3e
+                </button>
+                <button id="sort-classes-alpha-btn" type="button" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+                  Trier A → Z
+                </button>
+              </div>
+            </div>
             <div id="modal-classes-list" class="space-y-2.5"></div>
           </div>
 

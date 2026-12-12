@@ -134,7 +134,7 @@ class DashboardUI {
       'session-search-input', 'sessions-list', 'sessions-empty-state', 'sessions-empty-message',
       'classes-modal', 'modal-tab-classes', 'modal-tab-students', 'modal-tab-sequences',
       'modal-panel-classes', 'modal-panel-students', 'modal-panel-sequences',
-      'create-class-form', 'new-class-name', 'modal-classes-list',
+      'create-class-form', 'new-class-name', 'sort-classes-college-btn', 'sort-classes-alpha-btn', 'modal-classes-list',
       'duplicate-structure-form', 'duplicate-source-select', 'duplicate-target-name', 'duplicate-keep-details',
       'modal-students-class-select', 'add-single-student-form', 'single-student-name', 'single-student-sexe',
       'pronote-csv-btn', 'pronote-csv-input', 'pronote-csv-preview', 'pronote-csv-summary', 'pronote-csv-meta',
@@ -655,9 +655,11 @@ class DashboardUI {
       classesList.innerHTML = '<p class="text-sm text-slate-500 italic">Aucune classe créée pour le moment.</p>';
     } else {
       classesList.innerHTML = data.classes
-        .map((cls) => {
+        .map((cls, idx) => {
           const isActive = cls.id === activeClass?.id;
           const isEditing = this.editingClassId === cls.id;
+          const isFirst = idx === 0;
+          const isLast = idx === data.classes.length - 1;
 
           if (isEditing) {
             return `
@@ -687,6 +689,8 @@ class DashboardUI {
                 </button>
               </div>
               <div class="flex items-center gap-1.5">
+                <button type="button" data-action="move-class-up" data-class-id="${escapeHtml(cls.id)}" ${isFirst ? 'disabled' : ''} class="touch-target rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed" title="Monter cette classe" aria-label="Monter cette classe">↑</button>
+                <button type="button" data-action="move-class-down" data-class-id="${escapeHtml(cls.id)}" ${isLast ? 'disabled' : ''} class="touch-target rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed" title="Descendre cette classe" aria-label="Descendre cette classe">↓</button>
                 <button type="button" data-action="start-rename-class" data-class-id="${escapeHtml(cls.id)}" class="touch-target rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Renommer</button>
                 <button type="button" data-action="delete-class" data-class-id="${escapeHtml(cls.id)}" class="touch-target rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Supprimer</button>
               </div>
@@ -1424,6 +1428,17 @@ class DashboardUI {
       }
     });
 
+    // Boutons de tri rapide des classes
+    this._el['sort-classes-college-btn'].addEventListener('click', () => {
+      store.sortClasses('college');
+      this.showToast('Classes triées (6e → 3e).');
+    });
+
+    this._el['sort-classes-alpha-btn'].addEventListener('click', () => {
+      store.sortClasses('alpha');
+      this.showToast('Classes triées par ordre alphabétique.');
+    });
+
     // Actions sur la liste des classes dans la modale
     this._el['modal-classes-list'].addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-action]');
@@ -1432,6 +1447,10 @@ class DashboardUI {
 
       if (action === 'select-class-modal') {
         store.selectClass(classId);
+      } else if (action === 'move-class-up') {
+        store.reorderClass(classId, -1);
+      } else if (action === 'move-class-down') {
+        store.reorderClass(classId, 1);
       } else if (action === 'start-rename-class') {
         this.editingClassId = classId;
         this._renderClassesModalContent(store.getState());

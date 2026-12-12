@@ -256,6 +256,25 @@ function createDemoData() {
 }
 
 /**
+ * Comparateur de noms de classes adapté au collège : 6e → 5e → 4e → 3e,
+ * puis tri naturel numérique/alphabétique français (ex. 6e 2 avant 6e 10).
+ * @param {string} nameA
+ * @param {string} nameB
+ * @returns {number}
+ */
+function compareClassNamesCollege(nameA, nameB) {
+  const rankOf = (name) => {
+    const m = String(name || '').trim().match(/^([6543])(?:\D|$)/);
+    if (!m) return 99;
+    return { '6': 1, '5': 2, '4': 3, '3': 4 }[m[1]] || 99;
+  };
+  const rA = rankOf(nameA);
+  const rB = rankOf(nameB);
+  if (rA !== rB) return rA - rB;
+  return String(nameA || '').localeCompare(String(nameB || ''), 'fr', { numeric: true, sensitivity: 'base' });
+}
+
+/**
  * Trie une liste de séances en ordre chronologique inversé (plus récente en premier).
  * En cas d'égalité de date, les séances ajoutées le plus récemment apparaissent en premier.
  * @param {Array<object>} sessions
@@ -679,12 +698,46 @@ class TeacherStore {
       sessions: []
     };
 
+    const classes = [...this._state.data.classes, newClass].sort((a, b) =>
+      compareClassNamesCollege(a.name, b.name)
+    );
+
     this._state.data = {
       activeClassId: newClass.id,
-      classes: [...this._state.data.classes, newClass]
+      classes
     };
     this._commit({ type: 'full', immediate: true });
     return newClass;
+  }
+
+  /**
+   * Trie l'ensemble des classes ('college' = 6e→3e, 'alpha' = A→Z naturel).
+   * @param {'college' | 'alpha'} mode
+   */
+  sortClasses(mode = 'college') {
+    const sorted = [...this._state.data.classes].sort((a, b) =>
+      mode === 'alpha'
+        ? a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' })
+        : compareClassNamesCollege(a.name, b.name)
+    );
+    this._state.data = { ...this._state.data, classes: sorted };
+    this._commit({ type: 'full', immediate: true });
+  }
+
+  /**
+   * Déplace une classe d'un cran vers le haut (-1) ou vers le bas (+1) dans l'ordre affiché.
+   * @param {string} classId
+   * @param {-1 | 1} delta
+   */
+  reorderClass(classId, delta) {
+    const classes = [...this._state.data.classes];
+    const index = classes.findIndex((c) => c.id === classId);
+    const targetIndex = index + delta;
+    if (index === -1 || targetIndex < 0 || targetIndex >= classes.length) return;
+    const [moved] = classes.splice(index, 1);
+    classes.splice(targetIndex, 0, moved);
+    this._state.data = { ...this._state.data, classes };
+    this._commit({ type: 'full', immediate: true });
   }
 
   renameClass(classId, newName) {
@@ -921,6 +974,9 @@ class TeacherStore {
         }
       }
     }
+
+    // Trie également les classes (6e → 5e → 4e → 3e, puis ordre naturel) lors d'un import Pronote
+    classes.sort((a, b) => compareClassNamesCollege(a.name, b.name));
 
     const firstTouchedId = Array.from(touchedClassIds)[0] || '';
     const nextActiveClassId =
